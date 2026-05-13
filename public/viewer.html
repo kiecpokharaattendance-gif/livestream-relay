@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<title>📺 LiveRelay — Watch</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow:wght@300;600;800&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #05070a;
+    --surface: #0d1117;
+    --border: #161b22;
+    --accent: #00e5ff;
+    --accent2: #ff3d71;
+    --green: #00ff88;
+    --text: #e2e8f0;
+    --muted: #4a5568;
+    --mono: 'Share Tech Mono', monospace;
+    --sans: 'Barlow', sans-serif;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Fullscreen video */
+  #videoWrap {
+    position: relative;
+    width: 100%;
+    background: #000;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  video {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+    max-height: 60vh;
+  }
+
+  .overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    pointer-events: none;
+  }
+
+  .overlay-icon { font-size: 3rem; }
+
+  .overlay-msg {
+    font-family: var(--mono);
+    font-size: 0.8rem;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    text-align: center;
+    padding: 0 2rem;
+  }
+
+  .spinner {
+    width: 36px; height: 36px;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Controls bar */
+  .bar {
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    padding: 1rem;
+    padding-bottom: env(safe-area-inset-bottom, 1rem);
+  }
+
+  .bar-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.75rem;
+  }
+
+  .badge {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    padding: 0.25rem 0.6rem;
+    border-radius: 4px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .badge-waiting { background: #1a1a1a; color: var(--muted); border: 1px solid var(--border); }
+  .badge-live { background: rgba(0,255,136,0.1); color: var(--green); border: 1px solid rgba(0,255,136,0.3); animation: pulse 2s infinite; }
+  .badge-connecting { background: rgba(0,229,255,0.1); color: var(--accent); border: 1px solid rgba(0,229,255,0.3); }
+
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
+
+  .room-name {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--muted);
+  }
+
+  .btn-row {
+    display: flex;
+    gap: 0.75rem;
+  }
+
+  .btn {
+    flex: 1;
+    font-family: var(--sans);
+    font-weight: 600;
+    font-size: 0.85rem;
+    padding: 0.75rem;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-align: center;
+  }
+
+  .btn-play { background: var(--accent); color: #000; }
+  .btn-play:hover { filter: brightness(1.2); }
+  .btn-mute { background: var(--border); color: var(--text); }
+  .btn-fs { background: var(--border); color: var(--text); font-size: 1.1rem; flex: 0 0 auto; width: 48px; }
+
+  .quality-row {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--muted);
+  }
+
+  .quality-row span { color: var(--accent); }
+</style>
+</head>
+<body>
+
+<div id="videoWrap">
+  <video id="video" autoplay playsinline webkit-playsinline></video>
+  <div class="overlay" id="overlay">
+    <div class="overlay-icon">📡</div>
+    <div class="overlay-msg" id="overlayMsg">Waiting for broadcaster…</div>
+  </div>
+</div>
+
+<div class="bar">
+  <div class="bar-top">
+    <span class="badge badge-waiting" id="statusBadge">● WAITING</span>
+    <span class="room-name" id="roomLabel">Room: —</span>
+  </div>
+  <div class="btn-row">
+    <button class="btn btn-play" id="playBtn" onclick="manualPlay()">▶ Play / Unmute</button>
+    <button class="btn btn-mute" id="muteBtn" onclick="toggleMute()">🔇 Mute</button>
+    <button class="btn btn-fs" onclick="toggleFS()" title="Fullscreen">⛶</button>
+  </div>
+  <div class="quality-row">
+    Resolution: <span id="qRes">—</span> &nbsp;|&nbsp; FPS: <span id="qFps">—</span> &nbsp;|&nbsp; Bitrate: <span id="qBit">—</span>
+  </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const params = new URLSearchParams(location.search);
+const roomId = params.get('room') || 'live';
+document.getElementById('roomLabel').textContent = `Room: ${roomId}`;
+
+const socket = io();
+let pc = null;
+let muted = false;
+let statsInterval = null;
+
+const ICE_SERVERS = { iceServers: [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' }
+]};
+
+function setStatus(state) {
+  const b = document.getElementById('statusBadge');
+  const overlay = document.getElementById('overlay');
+  const msg = document.getElementById('overlayMsg');
+  const video = document.getElementById('video');
+
+  if (state === 'live') {
+    b.className = 'badge badge-live';
+    b.textContent = '● LIVE';
+    overlay.style.display = 'none';
+    clearInterval(statsInterval);
+    statsInterval = setInterval(updateStats, 2000);
+  } else if (state === 'connecting') {
+    b.className = 'badge badge-connecting';
+    b.textContent = '● CONNECTING';
+    overlay.style.display = 'flex';
+    msg.innerHTML = '<div class="spinner"></div>';
+  } else {
+    b.className = 'badge badge-waiting';
+    b.textContent = '● WAITING';
+    overlay.style.display = 'flex';
+    msg.textContent = state === 'disconnected'
+      ? 'Broadcaster disconnected. Waiting…'
+      : 'Waiting for broadcaster…';
+    video.srcObject = null;
+    clearInterval(statsInterval);
+    resetStats();
+  }
+}
+
+function connect() {
+  socket.emit('viewer-join', { roomId });
+}
+
+socket.on('waiting-for-broadcaster', () => setStatus('waiting'));
+
+socket.on('broadcaster-ready', () => {
+  socket.emit('viewer-join', { roomId });
+});
+
+socket.on('offer', async ({ from, offer }) => {
+  setStatus('connecting');
+  pc = new RTCPeerConnection(ICE_SERVERS);
+
+  pc.ontrack = ({ streams }) => {
+    const video = document.getElementById('video');
+    video.srcObject = streams[0];
+    video.play().catch(() => {});
+    setStatus('live');
+  };
+
+  pc.onicecandidate = ({ candidate }) => {
+    if (candidate) socket.emit('ice-candidate', { to: from, candidate });
+  };
+
+  pc.onconnectionstatechange = () => {
+    if (['disconnected','failed','closed'].includes(pc.connectionState)) {
+      setStatus('disconnected');
+      setTimeout(connect, 3000); // auto-reconnect
+    }
+  };
+
+  await pc.setRemoteDescription(new RTCSessionDescription(offer));
+  const answer = await pc.createAnswer();
+  await pc.setLocalDescription(answer);
+  socket.emit('answer', { to: from, answer });
+});
+
+socket.on('ice-candidate', ({ candidate }) => {
+  pc?.addIceCandidate(new RTCIceCandidate(candidate));
+});
+
+socket.on('broadcaster-disconnected', () => {
+  setStatus('disconnected');
+  pc?.close(); pc = null;
+  setTimeout(connect, 3000);
+});
+
+// ── UI ────────────────────────────────────────────────────
+function manualPlay() {
+  const v = document.getElementById('video');
+  v.muted = false;
+  muted = false;
+  v.play();
+  document.getElementById('muteBtn').textContent = '🔊 Mute';
+}
+
+function toggleMute() {
+  const v = document.getElementById('video');
+  muted = !muted;
+  v.muted = muted;
+  document.getElementById('muteBtn').textContent = muted ? '🔇 Unmute' : '🔊 Mute';
+}
+
+function toggleFS() {
+  const wrap = document.getElementById('videoWrap');
+  if (!document.fullscreenElement) wrap.requestFullscreen?.() || wrap.webkitRequestFullscreen?.();
+  else document.exitFullscreen?.() || document.webkitExitFullscreen?.();
+}
+
+async function updateStats() {
+  if (!pc) return;
+  const stats = await pc.getStats();
+  stats.forEach(r => {
+    if (r.type === 'inbound-rtp' && r.kind === 'video') {
+      const w = r.frameWidth || '?', h = r.frameHeight || '?';
+      const fps = Math.round(r.framesPerSecond || 0);
+      const kbps = Math.round((r.bytesReceived || 0) * 8 / 1000 / 2);
+      document.getElementById('qRes').textContent = `${w}×${h}`;
+      document.getElementById('qFps').textContent = fps;
+      document.getElementById('qBit').textContent = `${kbps} kbps`;
+    }
+  });
+}
+
+function resetStats() {
+  ['qRes','qFps','qBit'].forEach(id => document.getElementById(id).textContent = '—');
+}
+
+connect();
+</script>
+</body>
+</html>
